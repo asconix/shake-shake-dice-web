@@ -1,0 +1,48 @@
+# Publishes the website to GitHub Pages at https://asconix.github.io/shake-shake-dice-web/
+# Pages serves every file in the uploaded artifact, so the site is staged without the
+# repo-internal files (README.md, CLAUDE.md, .claude/, ...). Same approach as asconix/kvile.
+# One-time setup: repo Settings > Pages > Source: "GitHub Actions" (done 2026-12-11).
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Stage site without internal files
+        run: |
+          rsync -a --delete \
+            --exclude '.git/' --exclude '.github/' \
+            --exclude 'README.md' --exclude 'CLAUDE.md' --exclude '.claude/' \
+            --exclude '.nojekyll' --exclude '.DS_Store' --exclude '*.zip.bak' \
+            ./ _site/
+          for f in README.md CLAUDE.md .claude .github .git; do
+            test ! -e "_site/$f" || { echo "internal file $f staged"; exit 1; }
+          done
+          # the URLs registered in App Store Connect must exist
+          for f in index.html support.html privacy.html; do
+            test -f "_site/$f" || { echo "missing $f"; exit 1; }
+          done
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
